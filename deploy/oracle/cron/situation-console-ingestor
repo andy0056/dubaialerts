@@ -1,0 +1,4 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+*/5 * * * * root cd /opt/situation-console/app && /usr/bin/flock -n /tmp/situation-console-ingestor.lock ./deploy/oracle/scripts/run-ingestor.sh >> /var/log/situation-console-ingestor.log 2>&1

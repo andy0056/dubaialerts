@@ -40,6 +40,21 @@ const LEGACY_ENDPOINTS = {
     embassies: '/embassies',
 };
 
+function formatLoadErrorMessage(error) {
+    const fallbackMessage = error?.message || 'API request failed';
+
+    if (
+        import.meta.env.PROD &&
+        !ENABLE_LEGACY_API_FALLBACK &&
+        API_BASE_URL === '/api' &&
+        (error?.status === 404 || /failed to fetch/i.test(fallbackMessage))
+    ) {
+        return `${fallbackMessage}. Configure VITE_API_BASE_URL to point at your deployed backend, for example https://api.example.com/api.`;
+    }
+
+    return fallbackMessage;
+}
+
 const INITIAL_DATA = {
     generatedAt: null,
     officialVersion: null,
@@ -483,7 +498,7 @@ export default function App() {
                 }
             } catch (error) {
                 if (!isDisposed) {
-                    setLoadError(error.message);
+                    setLoadError(formatLoadErrorMessage(error));
                     setLoading(false);
                 }
             }
@@ -501,7 +516,7 @@ export default function App() {
                 }
             } catch (error) {
                 if (!isDisposed) {
-                    setLoadError(error.message);
+                    setLoadError(formatLoadErrorMessage(error));
                 }
             }
         };

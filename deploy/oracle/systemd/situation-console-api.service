@@ -1,0 +1,17 @@
+[Unit]
+Description=Situation Console API
+After=network.target redis-server.service
+Wants=redis-server.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/situation-console/app
+EnvironmentFile=/etc/situation-console/api.env
+ExecStart=/usr/bin/env node server/index.js
+Restart=always
+RestartSec=5
+User=ubuntu
+Group=ubuntu
+
+[Install]
+WantedBy=multi-user.target
