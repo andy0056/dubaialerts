@@ -9,7 +9,7 @@ import TimelineWidget from './components/TimelineWidget';
 import EmbassyWidget from './components/EmbassyWidget';
 import Footer from './components/Footer';
 import SectionMetaBadge from './components/SectionMetaBadge';
-import { Bell, Globe2, Map as MapIcon, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, Bell, Globe2, Map as MapIcon, ShieldAlert, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLanguage } from './context/LanguageContext';
 import './App.css';
@@ -217,22 +217,97 @@ function buildLegacyConsolePayload(legacyPayload) {
     };
 }
 
-function SpatialView({ viewMode, globe, shelters, loadingLabel, mobile = false }) {
+class SpatialErrorBoundary extends React.Component {
+    constructor(props) {
+        super(props);
+        this.state = { hasError: false };
+    }
+
+    static getDerivedStateFromError() {
+        return { hasError: true };
+    }
+
+    componentDidCatch(error) {
+        this.props.onError?.(error);
+    }
+
+    componentDidUpdate(prevProps) {
+        if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+            this.setState({ hasError: false });
+        }
+    }
+
+    render() {
+        if (this.state.hasError) {
+            return this.props.fallback;
+        }
+
+        return this.props.children;
+    }
+}
+
+function SpatialFailureFallback({ shelters, loadingLabel, mobile = false }) {
+    const hasShelterMap = Array.isArray(shelters) && shelters.length > 0;
+
+    return (
+        <div className={`spatial-fallback ${mobile ? 'mobile-spatial-stage' : ''}`}>
+            <div className={`spatial-fallback-notice glass-panel ${mobile ? 'mobile-spatial-fallback-notice' : ''}`}>
+                <AlertTriangle size={16} />
+                <span>Globe unavailable. Showing shelter map instead.</span>
+            </div>
+            {hasShelterMap ? (
+                <Suspense
+                    fallback={(
+                        <div className={`spatial-loading ${mobile ? 'mobile-spatial-loading' : ''}`}>
+                            {loadingLabel}
+                        </div>
+                    )}
+                >
+                    <ShelterMap data={shelters} />
+                </Suspense>
+            ) : (
+                <div className={`spatial-loading ${mobile ? 'mobile-spatial-loading' : ''}`}>
+                    Spatial view temporarily unavailable.
+                </div>
+            )}
+        </div>
+    );
+}
+
+function SpatialView({ viewMode, globe, shelters, loadingLabel, mobile = false, onChangeViewMode }) {
+    const handleSpatialError = () => {
+        if (viewMode === 'globe' && typeof onChangeViewMode === 'function') {
+            startTransition(() => onChangeViewMode('map'));
+        }
+    };
+
     return (
         <div className={`spatial-stage ${mobile ? 'mobile-spatial-stage' : ''}`}>
-            <Suspense
+            <SpatialErrorBoundary
+                resetKey={viewMode}
+                onError={handleSpatialError}
                 fallback={(
-                    <div className={`spatial-loading ${mobile ? 'mobile-spatial-loading' : ''}`}>
-                        {loadingLabel}
-                    </div>
+                    <SpatialFailureFallback
+                        shelters={shelters}
+                        loadingLabel={loadingLabel}
+                        mobile={mobile}
+                    />
                 )}
             >
-                {viewMode === 'globe' ? (
-                    <GlobeView data={globe} />
-                ) : (
-                    <ShelterMap data={shelters} />
-                )}
-            </Suspense>
+                <Suspense
+                    fallback={(
+                        <div className={`spatial-loading ${mobile ? 'mobile-spatial-loading' : ''}`}>
+                            {loadingLabel}
+                        </div>
+                    )}
+                >
+                    {viewMode === 'globe' ? (
+                        <GlobeView data={globe} />
+                    ) : (
+                        <ShelterMap data={shelters} />
+                    )}
+                </Suspense>
+            </SpatialErrorBoundary>
         </div>
     );
 }
@@ -685,6 +760,7 @@ export default function App() {
                                     shelters={data.shelters}
                                     loadingLabel={t('spatial.loading')}
                                     mobile
+                                    onChangeViewMode={setViewMode}
                                 />
                             </div>
                         </div>
@@ -733,6 +809,7 @@ export default function App() {
                     globe={data.globe}
                     shelters={data.shelters}
                     loadingLabel={t('spatial.loading')}
+                    onChangeViewMode={setViewMode}
                 />
             </div>
 
