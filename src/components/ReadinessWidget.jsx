@@ -53,6 +53,11 @@ export default function ReadinessWidget({ guidelines, sectionMeta }) {
                                 <h4>{item.title} <span className={`priority-badge priority-${item.priority}`}>{t(prioKey)}</span></h4>
                                 <p>{item.text}</p>
                                 <span className="guidance-source">{t('ready.source')}: {item.source}</span>
+                                {Array.isArray(item.derivedFrom) && item.derivedFrom.length > 0 && (
+                                    <span className="guidance-derived">
+                                        {t('app.basedOn')}: {item.derivedFrom.length} {t('app.signals')}
+                                    </span>
+                                )}
                             </div>
                         </motion.div>
                     );

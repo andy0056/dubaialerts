@@ -9,33 +9,56 @@ import {
 } from '../src/data/liveData.js';
 import { EMBASSY_DATA, SHELTER_DATA } from '../src/data/logisticsData.js';
 import { computeOfficialVersion } from './newsUtils.js';
-import { DATA_MODE } from './runtimeConfig.js';
 
 export const OFFICIAL_VERSION = computeOfficialVersion(OFFICIAL_UAE_UPDATES);
 export const STATIC_FIXTURE_SOURCE = 'static-fixture';
 export const SCRAPED_SOURCE = 'scraped';
+export const OFFICIAL_SOURCE = 'official';
+export const DERIVED_SOURCE = 'derived';
+export const MANUAL_SOURCE = 'manual';
 
-export function buildSectionMeta(generatedAt) {
+export function createSectionMeta({
+    live = false,
+    source = STATIC_FIXTURE_SOURCE,
+    refreshedAt = null,
+    stale = false,
+    confidence = 'low',
+    fallbackReason = null,
+} = {}) {
     return {
-        situation: { live: false, source: STATIC_FIXTURE_SOURCE },
-        news: { live: true, source: SCRAPED_SOURCE, refreshedAt: generatedAt },
-        official: { live: false, source: STATIC_FIXTURE_SOURCE },
-        readiness: { live: false, source: STATIC_FIXTURE_SOURCE },
-        sentiment: { live: false, source: STATIC_FIXTURE_SOURCE },
-        globe: { live: false, source: STATIC_FIXTURE_SOURCE },
-        timeline: { live: false, source: STATIC_FIXTURE_SOURCE },
-        shelters: { live: false, source: STATIC_FIXTURE_SOURCE },
-        embassies: { live: false, source: STATIC_FIXTURE_SOURCE },
+        live,
+        source,
+        refreshedAt,
+        stale,
+        confidence,
+        fallbackReason,
     };
 }
 
-export function buildSnapshotMeta({ generatedAt, lastKnownGoodAt }) {
+export function buildDefaultSectionMeta(generatedAt) {
+    return {
+        situation: createSectionMeta(),
+        news: createSectionMeta({ live: true, source: SCRAPED_SOURCE, refreshedAt: generatedAt, confidence: 'high' }),
+        official: createSectionMeta(),
+        readiness: createSectionMeta(),
+        sentiment: createSectionMeta(),
+        globe: createSectionMeta(),
+        timeline: createSectionMeta(),
+        shelters: createSectionMeta(),
+        embassies: createSectionMeta(),
+    };
+}
+
+export function buildSnapshotMeta({ generatedAt, officialVersion, dataMode, lastKnownGoodAt, sections }) {
     return {
         generatedAt,
-        officialVersion: OFFICIAL_VERSION,
-        dataMode: DATA_MODE,
+        officialVersion,
+        dataMode,
         lastKnownGoodAt,
-        sections: buildSectionMeta(generatedAt),
+        sections: {
+            ...buildDefaultSectionMeta(generatedAt),
+            ...(sections || {}),
+        },
     };
 }
 
@@ -43,6 +66,11 @@ export function buildStaticSnapshot(generatedAt) {
     return {
         situation: {
             ...SITUATION_SUMMARY,
+            headline: 'Static situation summary',
+            summary: 'Scenario data is being shown until enough live signals are available.',
+            confidence: 'low',
+            derivedFrom: [],
+            supportingSignalCount: 0,
             lastUpdated: generatedAt,
         },
         official: OFFICIAL_UAE_UPDATES,

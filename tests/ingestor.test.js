@@ -34,6 +34,7 @@ describe('ingestor', () => {
         await runIngestCycle({
             store,
             sourceRegistry,
+            signalCollectorRegistry: [],
             generatedAt: '2026-03-08T12:05:00Z',
         });
 
@@ -70,6 +71,7 @@ describe('ingestor', () => {
         await runIngestCycle({
             store,
             sourceRegistry,
+            signalCollectorRegistry: [],
             generatedAt: '2026-03-08T12:05:00Z',
         });
 
@@ -78,6 +80,7 @@ describe('ingestor', () => {
         const { snapshot } = await runIngestCycle({
             store,
             sourceRegistry,
+            signalCollectorRegistry: [],
             generatedAt: '2026-03-08T12:10:00Z',
         });
 

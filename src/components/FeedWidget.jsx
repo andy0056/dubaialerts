@@ -3,13 +3,15 @@ import { ShieldCheck, Newspaper, ExternalLink } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useLanguage } from '../context/LanguageContext';
 import SectionMetaBadge from './SectionMetaBadge';
+import { formatRelativeTime } from '../utils/time';
 import './Widgets.css';
 
 const IconMap = { ShieldCheck, Newspaper };
 
 export default function FeedWidget({ id, titleKey, icon, sourceTagKey, items, accentColor, sectionMeta }) {
-    const { t } = useLanguage();
+    const { t, lang } = useLanguage();
     const IconComponent = IconMap[icon] || ShieldCheck;
+    const locale = lang === 'ar' ? 'ar-AE' : 'en-US';
 
     return (
         <motion.section
@@ -42,7 +44,9 @@ export default function FeedWidget({ id, titleKey, icon, sourceTagKey, items, ac
                     >
                         <div className="feed-meta">
                             <span className="feed-source" style={{ color: item.urgent ? 'var(--danger)' : accentColor }}>{item.source}</span>
-                            <span className="feed-time">{item.time}</span>
+                            <span className="feed-time">
+                                {item.timestamp ? formatRelativeTime(item.timestamp, locale) : item.time}
+                            </span>
                         </div>
                         <h3 className="feed-title">{item.text}</h3>
                         {item.category && (

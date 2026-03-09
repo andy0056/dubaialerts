@@ -4,19 +4,37 @@ import { AlertTriangle, Plane, Flame, Ship, Users } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import './StatusBar.css';
 
+const IconMap = {
+    AlertTriangle,
+    Plane,
+    Flame,
+    Ship,
+    Users,
+};
+
+const ToneMap = {
+    danger: 'var(--danger)',
+    warning: 'var(--warning)',
+    accent: 'var(--accent)',
+    muted: 'var(--text-secondary)',
+};
+
 export default function StatusBar({ situation }) {
     const { t } = useLanguage();
 
     if (!situation) return null;
 
-    const stats = [
-        { label: t('stat.threatLevel'), value: t('val.high'), icon: AlertTriangle, color: 'var(--danger)' },
-        { label: t('stat.iranCas'), value: situation.keyStats.iranCasualties, icon: Users, color: 'var(--warning)' },
-        { label: t('stat.uaeCas'), value: situation.keyStats.uaeCasualties, icon: AlertTriangle, color: 'var(--danger)' },
-        { label: t('stat.oilPrice'), value: situation.keyStats.oilPriceChange, icon: Flame, color: 'var(--warning)' },
-        { label: t('stat.hormuz'), value: t('val.closed'), icon: Ship, color: 'var(--danger)' },
-        { label: t('stat.flights'), value: t('val.thousands'), icon: Plane, color: 'var(--warning)' },
-    ];
+    const stats = Array.isArray(situation.keyStats) && situation.keyStats.length > 0
+        ? situation.keyStats.map((stat) => ({
+            label: stat.labelKey ? t(stat.labelKey) : stat.label,
+            value: stat.valueKey ? t(stat.valueKey) : stat.value,
+            icon: IconMap[stat.icon] || AlertTriangle,
+            color: ToneMap[stat.tone] || 'var(--accent)',
+        }))
+        : [
+            { label: t('stat.threatLevel'), value: t('val.high'), icon: AlertTriangle, color: 'var(--danger)' },
+            { label: t('stat.flights'), value: t('val.thousands'), icon: Plane, color: 'var(--warning)' },
+        ];
 
     return (
         <motion.div

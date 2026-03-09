@@ -51,6 +51,13 @@ function ClusterCard({ cluster, locale, t }) {
                 ))}
             </div>
 
+            {cluster.whyThisMatters && (
+                <div className="cluster-why">
+                    <strong>{t('feed.whyThisMatters')}</strong>
+                    <p>{cluster.whyThisMatters}</p>
+                </div>
+            )}
+
             <button
                 className="cluster-toggle"
                 type="button"

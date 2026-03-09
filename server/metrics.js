@@ -99,6 +99,10 @@ export function createApiMetrics() {
             lines.push('# TYPE console_news_articles_total gauge');
             lines.push(`console_news_articles_total ${snapshot?.news?.totalArticles || 0}`);
 
+            lines.push('# HELP console_signals_total Total normalized signals');
+            lines.push('# TYPE console_signals_total gauge');
+            lines.push(`console_signals_total ${snapshot?.signals?.length || 0}`);
+
             lines.push('# HELP console_source_status Current source status');
             lines.push('# TYPE console_source_status gauge');
             (snapshot?.sourceHealth || []).forEach((source) => {
@@ -113,6 +117,22 @@ export function createApiMetrics() {
             lines.push('# TYPE console_source_article_count gauge');
             (snapshot?.sourceHealth || []).forEach((source) => {
                 lines.push(`console_source_article_count${formatLabels({ source: source.source })} ${source.articleCount || 0}`);
+            });
+
+            lines.push('# HELP console_collector_status Current collector status');
+            lines.push('# TYPE console_collector_status gauge');
+            (snapshot?.collectorHealth || []).forEach((collector) => {
+                ['ok', 'degraded', 'stale', 'failed'].forEach((status) => {
+                    lines.push(
+                        `console_collector_status${formatLabels({ source: collector.source, status })} ${collector.status === status ? 1 : 0}`,
+                    );
+                });
+            });
+
+            lines.push('# HELP console_collector_signal_count Current signal count per collector');
+            lines.push('# TYPE console_collector_signal_count gauge');
+            (snapshot?.collectorHealth || []).forEach((collector) => {
+                lines.push(`console_collector_signal_count${formatLabels({ source: collector.source })} ${collector.signalCount || 0}`);
             });
 
             lines.push('# HELP console_source_freshness_seconds Seconds since last successful source scrape');
@@ -136,6 +156,17 @@ export function createApiMetrics() {
                 );
                 lines.push(
                     `console_scrape_runs_total${formatLabels({ source: entry.source, result: 'failure' })} ${entry.failureCount || 0}`,
+                );
+            });
+
+            lines.push('# HELP console_section_state Current section trust state');
+            lines.push('# TYPE console_section_state gauge');
+            Object.entries(snapshot?.meta?.sections || {}).forEach(([section, value]) => {
+                lines.push(
+                    `console_section_state${formatLabels({ section, state: 'stale' })} ${value.stale ? 1 : 0}`,
+                );
+                lines.push(
+                    `console_section_state${formatLabels({ section, state: 'fallback' })} ${value.fallbackReason ? 1 : 0}`,
                 );
             });
 

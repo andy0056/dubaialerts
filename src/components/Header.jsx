@@ -24,11 +24,16 @@ export default function Header({ situation }) {
                     <h1>{t('app.title')}</h1>
                     <div className="header-meta">
                         <span className="status-badge">
-                            <span className="pulse"></span> {t('app.day')} {situation.dayOfConflict} - {t('app.activeConflict')}
+                            <span className="pulse"></span> {situation.headline || `${t('app.day')} ${situation.dayOfConflict} - ${t('app.activeConflict')}`}
                         </span>
                         <span className="last-updated">
                             <Clock size={12} /> {t('app.lastIntelligence')}: {formatClockTime(situation.lastUpdated, locale)}
                         </span>
+                        {situation.confidence && (
+                            <span className="last-updated">
+                                {t('app.confidence')}: {t(`val.${situation.confidence}`)}
+                            </span>
+                        )}
                     </div>
                 </div>
             </div>
@@ -36,7 +41,7 @@ export default function Header({ situation }) {
             <div className="header-actions">
                 <div className="disclaimer">
                     <Info className="disclaimer-icon" size={18} />
-                    <p><strong>{t('app.neutralPlatform')}</strong> - {t('app.disclaimerText')} <a className="disclaimer-link" href="https://www.aljazeera.com/news/2026/3/8/iran-war-what-is-happening-on-day-nine-of-us-israel-attacks" target="_blank" rel="noopener noreferrer">{t('app.explainer')}</a></p>
+                    <p><strong>{t('app.neutralPlatform')}</strong> - {situation.summary || t('app.disclaimerText')}</p>
                 </div>
 
                 <button type="button" className="lang-toggle logic-btn" onClick={toggleLang}>

@@ -37,11 +37,14 @@ describe('snapshotBuilder', () => {
             generatedAt: '2026-03-08T12:05:00Z',
         });
 
-        expect(snapshot.meta.dataMode).toBe('demo-labeled');
+        expect(snapshot.meta.dataMode).toBe('mostly-live-citizen');
         expect(snapshot.meta.sections.news.live).toBe(true);
         expect(snapshot.meta.sections.news.refreshedAt).toBe('2026-03-08T12:05:00Z');
         expect(snapshot.meta.sections.official.live).toBe(false);
-        expect(snapshot.meta.sections.readiness.source).toBe('static-fixture');
+        expect(snapshot.meta.sections.readiness.source).toBe('derived');
+        expect(snapshot.meta.sections.timeline.source).toBe('derived');
+        expect(snapshot.meta.sections.situation.source).toBe('derived');
+        expect(snapshot.signals.length).toBeGreaterThan(0);
     });
 
     it('marks readiness as healthy when a fresh snapshot has clustered news', () => {

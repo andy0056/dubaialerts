@@ -9,6 +9,8 @@ import TimelineWidget from './components/TimelineWidget';
 import EmbassyWidget from './components/EmbassyWidget';
 import Footer from './components/Footer';
 import SectionMetaBadge from './components/SectionMetaBadge';
+import TrustSummaryBar from './components/TrustSummaryBar';
+import CitizenActionsWidget from './components/CitizenActionsWidget';
 import { AlertTriangle, Bell, Globe2, Map as MapIcon, ShieldAlert, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLanguage } from './context/LanguageContext';
@@ -72,6 +74,8 @@ const INITIAL_DATA = {
         clusters: [],
     },
     sourceHealth: [],
+    collectorHealth: [],
+    signals: [],
     readiness: [],
     sentiment: null,
     globe: { markers: [], arcs: [] },
@@ -104,15 +108,15 @@ function getGeneratedAtFromPayload(...payloads) {
 
 function buildLegacySectionMeta(generatedAt) {
     return {
-        situation: { live: false, source: 'static-fixture' },
-        news: { live: true, source: 'scraped', refreshedAt: generatedAt },
-        official: { live: false, source: 'static-fixture' },
-        readiness: { live: false, source: 'static-fixture' },
-        sentiment: { live: false, source: 'static-fixture' },
-        globe: { live: false, source: 'static-fixture' },
-        timeline: { live: false, source: 'static-fixture' },
-        shelters: { live: false, source: 'static-fixture' },
-        embassies: { live: false, source: 'static-fixture' },
+        situation: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        news: { live: true, source: 'scraped', refreshedAt: generatedAt, stale: false, confidence: 'high', fallbackReason: null },
+        official: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        readiness: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        sentiment: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        globe: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        timeline: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        shelters: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
+        embassies: { live: false, source: 'static-fixture', refreshedAt: generatedAt, stale: false, confidence: 'low', fallbackReason: null },
     };
 }
 
@@ -208,6 +212,8 @@ function buildLegacyConsolePayload(legacyPayload) {
             clusters: normalizedNews,
         },
         sourceHealth: buildLegacySourceHealth(news, generatedAt),
+        collectorHealth: [],
+        signals: [],
         readiness: Array.isArray(readiness) ? readiness : [],
         sentiment: sentiment || INITIAL_DATA.sentiment,
         globe: globe || INITIAL_DATA.globe,
@@ -367,6 +373,15 @@ function DemoModeBanner({ text }) {
             {text}
         </div>
     );
+}
+
+function scrollToSection(sectionId) {
+    const element = document.getElementById(sectionId);
+    if (!element) {
+        return;
+    }
+
+    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 export default function App() {
@@ -652,12 +667,71 @@ export default function App() {
     const demoModeBanner = data.meta?.dataMode === 'demo-labeled'
         ? <DemoModeBanner text={t('meta.banner')} />
         : null;
+    const trustSummary = (
+        <TrustSummaryBar
+            sections={data.meta?.sections}
+            sourceHealth={data.sourceHealth}
+            collectorHealth={data.collectorHealth}
+        />
+    );
+
+    const openOfficialUpdates = () => {
+        if (isMobile) {
+            setMobileTab('feed');
+            setMobileFeedMode('official');
+            return;
+        }
+
+        scrollToSection('official-updates');
+    };
+
+    const openShelterMap = () => {
+        setViewMode('map');
+
+        if (isMobile) {
+            setMobileTab('map');
+            return;
+        }
+
+        scrollToSection('spatial-container');
+    };
+
+    const openEmbassyDetails = () => {
+        if (isMobile) {
+            setMobileTab('readiness');
+            return;
+        }
+
+        scrollToSection('embassy');
+    };
+
+    const openReadiness = () => {
+        if (isMobile) {
+            setMobileTab('readiness');
+            return;
+        }
+
+        scrollToSection('readiness');
+    };
+
+    const citizenActionCenter = (
+        <CitizenActionsWidget
+            situation={data.situation}
+            readiness={data.readiness}
+            official={data.official}
+            onOpenOfficial={openOfficialUpdates}
+            onOpenMap={openShelterMap}
+            onOpenEmbassies={openEmbassyDetails}
+            onOpenReadiness={openReadiness}
+        />
+    );
 
     if (isMobile) {
         return (
             <div className="mobile-shell">
                 <main className={`mobile-content ${mobileTab === 'map' ? 'map-tab-active' : ''}`}>
                     {demoModeBanner}
+                    {trustSummary}
                     {mobileTab === 'overview' && (
                         <div className="mobile-panel-stack">
                             <Header situation={data.situation} />
@@ -672,6 +746,7 @@ export default function App() {
                                 )}
                             </AnimatePresence>
                             <StatusBar situation={data.situation} />
+                            {citizenActionCenter}
                             <EmbassyWidget
                                 data={data.embassies}
                                 maxEmbassies={2}
@@ -825,6 +900,7 @@ export default function App() {
                 </AnimatePresence>
 
                 {demoModeBanner}
+                {trustSummary}
                 <Header situation={data.situation} />
                 <StatusBar situation={data.situation} />
                 <ViewToggle
@@ -842,6 +918,7 @@ export default function App() {
                     </div>
 
                     <div className="grid-center">
+                        {citizenActionCenter}
                         {viewMode === 'globe' && (
                             <TimelineWidget
                                 events={data.timeline}

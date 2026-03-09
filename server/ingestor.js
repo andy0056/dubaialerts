@@ -1,9 +1,15 @@
 import { fileURLToPath } from 'node:url';
 import { logError, logInfo, serializeError } from './logger.js';
-import { buildConsoleSnapshot, buildPersistedMeta, hydrateSourceCache } from './snapshotBuilder.js';
+import {
+    buildConsoleSnapshot,
+    buildPersistedMeta,
+    hydrateSourceCache,
+} from './snapshotBuilder.js';
 import { createSnapshotStore } from './snapshotStore.js';
 import { SOURCE_REGISTRY } from './sourceRegistry.js';
+import { SIGNAL_COLLECTOR_REGISTRY } from './signalCollectorRegistry.js';
 import { INGEST_INTERVAL_MS } from './runtimeConfig.js';
+import { hydrateCollectorCache } from './signalEngine.js';
 
 export async function refreshSourceEntry(cacheEntry, definition, generatedAt = new Date().toISOString()) {
     cacheEntry.lastAttemptAt = generatedAt;
@@ -37,17 +43,52 @@ export async function refreshSourceEntry(cacheEntry, definition, generatedAt = n
     return cacheEntry;
 }
 
+export async function refreshCollectorEntry(cacheEntry, definition, generatedAt = new Date().toISOString()) {
+    cacheEntry.lastAttemptAt = generatedAt;
+
+    try {
+        const result = await definition.collect();
+
+        if (result.usable) {
+            cacheEntry.signals = result.signals;
+            cacheEntry.signalCount = result.signals.length;
+            cacheEntry.lastSuccessAt = generatedAt;
+            cacheEntry.usedFallback = result.usedFallback;
+            cacheEntry.statusHint = result.usedFallback ? 'degraded' : 'ok';
+            cacheEntry.errorMessage = result.usedFallback ? 'Fallback selectors active' : null;
+            cacheEntry.successCount += 1;
+            return cacheEntry;
+        }
+
+        cacheEntry.statusHint = 'degraded';
+        cacheEntry.usedFallback = true;
+        cacheEntry.errorMessage = `Collector returned ${result.signals.length} usable signals`;
+        cacheEntry.failureCount += 1;
+    } catch (error) {
+        cacheEntry.statusHint = 'degraded';
+        cacheEntry.usedFallback = true;
+        cacheEntry.errorMessage = error.message;
+        cacheEntry.failureCount += 1;
+    }
+
+    cacheEntry.signalCount = cacheEntry.signals.length;
+    return cacheEntry;
+}
+
 export async function runIngestCycle({
     store,
     sourceRegistry = SOURCE_REGISTRY,
+    signalCollectorRegistry = [],
     generatedAt = new Date().toISOString(),
 } = {}) {
     const previousMeta = await store.loadMeta();
     const sourceCache = hydrateSourceCache(sourceRegistry, previousMeta?.sourceCache);
+    const collectorCache = hydrateCollectorCache(signalCollectorRegistry, previousMeta?.collectorCache);
 
     logInfo('ingestor_run_started', {
         generatedAt,
         sourceCount: sourceRegistry.length,
+        collectorCount: signalCollectorRegistry.length,
     });
 
     await Promise.all(
@@ -64,12 +105,27 @@ export async function runIngestCycle({
         }),
     );
 
+    await Promise.all(
+        signalCollectorRegistry.map(async (definition) => {
+            const cacheEntry = collectorCache[definition.key];
+            await refreshCollectorEntry(cacheEntry, definition, generatedAt);
+
+            logInfo('ingestor_collector_processed', {
+                source: definition.source,
+                statusHint: cacheEntry.statusHint,
+                signalCount: cacheEntry.signalCount,
+                lastSuccessAt: cacheEntry.lastSuccessAt,
+            });
+        }),
+    );
+
     const snapshot = buildConsoleSnapshot({
         sourceCache,
+        collectorCache,
         generatedAt,
         previousLastKnownGoodAt: previousMeta?.lastKnownGoodAt || null,
     });
-    const meta = buildPersistedMeta({ sourceCache, snapshot });
+    const meta = buildPersistedMeta({ sourceCache, collectorCache, snapshot });
 
     await store.save({ snapshot, meta });
 
@@ -77,6 +133,7 @@ export async function runIngestCycle({
         generatedAt,
         totalArticles: snapshot.news.totalArticles,
         totalClusters: snapshot.news.totalClusters,
+        signalCount: snapshot.signals.length,
     });
 
     return { snapshot, meta };
@@ -88,7 +145,11 @@ async function main() {
 
     if (!watchMode) {
         try {
-            await runIngestCycle({ store });
+            await runIngestCycle({
+                store,
+                sourceRegistry: SOURCE_REGISTRY,
+                signalCollectorRegistry: SIGNAL_COLLECTOR_REGISTRY,
+            });
             await store.close();
             process.exit(0);
         } catch (error) {
@@ -104,7 +165,11 @@ async function main() {
             return activeRun;
         }
 
-        activeRun = runIngestCycle({ store })
+        activeRun = runIngestCycle({
+            store,
+            sourceRegistry: SOURCE_REGISTRY,
+            signalCollectorRegistry: SIGNAL_COLLECTOR_REGISTRY,
+        })
             .catch((error) => {
                 logError('ingestor_watch_failed', { error: serializeError(error) });
             })

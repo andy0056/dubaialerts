@@ -1,6 +1,27 @@
-import { clusterArticles, hasActiveArticles, summarizeSourceCache } from './newsUtils.js';
-import { buildSnapshotMeta, buildStaticSnapshot, OFFICIAL_VERSION } from './staticData.js';
-import { DATA_MODE, READINESS_MAX_AGE_MS } from './runtimeConfig.js';
+import { clusterArticles, computeOfficialVersion, hasActiveArticles, summarizeSourceCache } from './newsUtils.js';
+import {
+    DERIVED_SOURCE,
+    OFFICIAL_SOURCE,
+    SCRAPED_SOURCE,
+    STATIC_FIXTURE_SOURCE,
+    buildSnapshotMeta,
+    buildStaticSnapshot,
+    createSectionMeta,
+} from './staticData.js';
+import { READINESS_MAX_AGE_MS } from './runtimeConfig.js';
+import {
+    buildOfficialUpdates,
+    buildSectionTrust,
+    buildSignalInventory,
+    computeDataMode,
+    hydrateCollectorCache,
+    isSectionStale,
+    prioritizeNewsClusters,
+    summarizeCollectorCache,
+} from './signalEngine.js';
+import { buildSituationSummary } from './situationEngine.js';
+import { buildReadinessGuidance } from './readinessEngine.js';
+import { buildTimelineEvents } from './timelineEngine.js';
 
 function parseTimestamp(value) {
     const parsed = Date.parse(value || '');
@@ -49,50 +70,160 @@ export function hydrateSourceCache(sourceRegistry, persistedSourceCache = {}) {
     );
 }
 
+export function buildCollectorSectionMeta({ collectorHealth, signals, generatedAt }) {
+    const freshestOfficial = collectorHealth
+        .filter((collector) => collector.lastSuccessAt)
+        .sort((left, right) => (parseTimestamp(right.lastSuccessAt) ?? 0) - (parseTimestamp(left.lastSuccessAt) ?? 0))[0];
+
+    const hasLiveSignals = signals.some((signal) => signal.sourceKind !== 'news-derived');
+    const refreshedAt = hasLiveSignals ? (freshestOfficial?.lastSuccessAt || generatedAt) : null;
+    const stale = collectorHealth.length > 0 && collectorHealth.every((collector) => collector.status === 'stale' || collector.status === 'failed');
+
+    return {
+        live: hasLiveSignals,
+        source: hasLiveSignals ? OFFICIAL_SOURCE : STATIC_FIXTURE_SOURCE,
+        refreshedAt,
+        stale,
+        confidence: hasLiveSignals ? 'high' : 'low',
+        fallbackReason: hasLiveSignals ? null : 'No current official or operational signals were parsed successfully.',
+    };
+}
+
 export function buildConsoleSnapshot({
     sourceCache,
+    collectorCache = {},
     generatedAt = new Date().toISOString(),
     previousLastKnownGoodAt = null,
 }) {
     const now = parseTimestamp(generatedAt) ?? Date.now();
+    const staticSnapshot = buildStaticSnapshot(generatedAt);
     const entries = Object.values(sourceCache || {});
+    const collectorEntries = Object.values(collectorCache || {});
     const sourceHealth = entries.map((entry) => summarizeSourceCache(entry, now));
+    const collectorHealth = collectorEntries.map((entry) => summarizeCollectorCache(entry, now));
     const activeArticles = entries.flatMap((entry) => (hasActiveArticles(entry, now) ? entry.articles : []));
-    const clusters = clusterArticles(activeArticles);
+    const clusters = prioritizeNewsClusters(clusterArticles(activeArticles));
+    const signals = buildSignalInventory({ collectorCache, newsClusters: clusters, generatedAt, now });
+    const officialResult = buildOfficialUpdates(signals, staticSnapshot.official);
+    const situation = buildSituationSummary({
+        signals,
+        generatedAt,
+        fallbackSituation: staticSnapshot.situation,
+    });
+    const readiness = buildReadinessGuidance({
+        signals,
+        situation,
+        generatedAt,
+        fallbackGuidelines: staticSnapshot.readiness,
+    });
+    const timeline = buildTimelineEvents({
+        signals,
+        official: officialResult.items,
+        newsClusters: clusters,
+        generatedAt,
+        fallbackEvents: staticSnapshot.timeline,
+    });
     const lastKnownGoodAt = clusters.length > 0 ? generatedAt : previousLastKnownGoodAt;
-    const meta = buildSnapshotMeta({ generatedAt, lastKnownGoodAt });
+    const officialSectionMeta = buildCollectorSectionMeta({ collectorHealth, signals, generatedAt });
+    const derivedRefreshedAt = [
+        situation?.lastUpdated,
+        officialSectionMeta.refreshedAt,
+        signals[0]?.publishedAt,
+    ].find(Boolean) || generatedAt;
+    const effectiveDerivedRefreshedAt = signals.length > 0 ? derivedRefreshedAt : null;
+
+    const sections = {
+        situation: buildSectionTrust({
+            live: false,
+            source: signals.length > 0 ? DERIVED_SOURCE : STATIC_FIXTURE_SOURCE,
+            refreshedAt: effectiveDerivedRefreshedAt,
+            stale: isSectionStale(effectiveDerivedRefreshedAt, now),
+            confidence: situation?.confidence || 'low',
+            fallbackReason: signals.length > 0 ? null : 'Derived situation summary is waiting for fresh signals.',
+        }),
+        news: createSectionMeta({
+            live: true,
+            source: SCRAPED_SOURCE,
+            refreshedAt: generatedAt,
+            stale: sourceHealth.length > 0 && sourceHealth.every((source) => source.status === 'stale' || source.status === 'failed'),
+            confidence: clusters.length > 0 ? 'high' : 'low',
+            fallbackReason: clusters.length > 0 ? null : 'Live news clustering is waiting for enough usable articles.',
+        }),
+        official: buildSectionTrust({
+            ...officialSectionMeta,
+            source: officialResult.live ? OFFICIAL_SOURCE : STATIC_FIXTURE_SOURCE,
+            refreshedAt: officialResult.refreshedAt,
+            confidence: officialResult.confidence,
+            fallbackReason: officialResult.fallbackReason,
+        }),
+        readiness: buildSectionTrust({
+            live: false,
+            source: signals.length > 0 ? DERIVED_SOURCE : STATIC_FIXTURE_SOURCE,
+            refreshedAt: effectiveDerivedRefreshedAt,
+            stale: isSectionStale(effectiveDerivedRefreshedAt, now),
+            confidence: readiness.some((item) => item.confidence === 'high') ? 'high' : 'medium',
+            fallbackReason: signals.length > 0 ? null : 'Citizen guidance has fallen back to generic preparedness advice.',
+        }),
+        sentiment: createSectionMeta({ source: STATIC_FIXTURE_SOURCE, confidence: 'low' }),
+        globe: createSectionMeta({ source: STATIC_FIXTURE_SOURCE, confidence: 'low' }),
+        timeline: buildSectionTrust({
+            live: false,
+            source: signals.length > 0 || clusters.length > 0 ? DERIVED_SOURCE : STATIC_FIXTURE_SOURCE,
+            refreshedAt: signals.length > 0 || clusters.length > 0 ? derivedRefreshedAt : null,
+            stale: isSectionStale(signals.length > 0 || clusters.length > 0 ? derivedRefreshedAt : null, now),
+            confidence: signals.length > 0 ? 'high' : clusters.length > 0 ? 'medium' : 'low',
+            fallbackReason: signals.length > 0 || clusters.length > 0 ? null : 'Timeline generation is waiting for live official or news events.',
+        }),
+        shelters: createSectionMeta({ source: STATIC_FIXTURE_SOURCE, confidence: 'low' }),
+        embassies: createSectionMeta({ source: STATIC_FIXTURE_SOURCE, confidence: 'low' }),
+    };
+    const officialVersion = computeOfficialVersion(officialResult.items);
+    const dataMode = computeDataMode(sections);
+    const meta = buildSnapshotMeta({ generatedAt, officialVersion, dataMode, lastKnownGoodAt, sections });
 
     return {
         generatedAt,
-        officialVersion: OFFICIAL_VERSION,
+        officialVersion,
         meta,
-        ...buildStaticSnapshot(generatedAt),
+        situation,
+        official: officialResult.items,
+        signals,
         news: {
             totalArticles: activeArticles.length,
             totalClusters: clusters.length,
             clusters,
         },
         sourceHealth,
+        collectorHealth,
+        readiness,
+        sentiment: staticSnapshot.sentiment,
+        globe: staticSnapshot.globe,
+        timeline,
+        shelters: staticSnapshot.shelters,
+        embassies: staticSnapshot.embassies,
     };
 }
 
-export function buildPersistedMeta({ sourceCache, snapshot }) {
+export function buildPersistedMeta({ sourceCache, collectorCache, snapshot }) {
     return {
         generatedAt: snapshot.generatedAt,
         officialVersion: snapshot.officialVersion,
-        dataMode: DATA_MODE,
+        dataMode: snapshot.meta.dataMode,
         lastKnownGoodAt: snapshot.meta.lastKnownGoodAt,
         sourceCache,
+        collectorCache,
     };
 }
 
 export function buildBootstrapState({
     sourceRegistry = [],
+    signalCollectorRegistry = [],
     generatedAt = new Date().toISOString(),
 } = {}) {
     const sourceCache = hydrateSourceCache(sourceRegistry, {});
-    const snapshot = buildConsoleSnapshot({ sourceCache, generatedAt });
-    const meta = buildPersistedMeta({ sourceCache, snapshot });
+    const collectorCache = hydrateCollectorCache(signalCollectorRegistry, {});
+    const snapshot = buildConsoleSnapshot({ sourceCache, collectorCache, generatedAt });
+    const meta = buildPersistedMeta({ sourceCache, collectorCache, snapshot });
 
     return { snapshot, meta };
 }
