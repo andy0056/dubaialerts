@@ -1,0 +1,59 @@
+services:
+  - type: web
+    name: situation-console-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci
+    startCommand: npm run api
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SNAPSHOT_STORE_MODE
+        value: redis
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: situation-console-redis
+          property: connectionString
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "60000"
+      - key: RATE_LIMIT_MAX
+        value: "180"
+      - key: SNAPSHOT_KEY
+        value: console:snapshot:v1
+      - key: META_KEY
+        value: console:meta:v1
+
+  - type: cron
+    name: situation-console-ingestor
+    runtime: node
+    plan: starter
+    region: oregon
+    schedule: "*/5 * * * *"
+    buildCommand: npm ci
+    startCommand: npm run ingestor
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SNAPSHOT_STORE_MODE
+        value: redis
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: situation-console-redis
+          property: connectionString
+      - key: SNAPSHOT_KEY
+        value: console:snapshot:v1
+      - key: META_KEY
+        value: console:meta:v1
+
+  - type: keyvalue
+    name: situation-console-redis
+    plan: free
+    region: oregon
+    ipAllowList: []
+    maxmemoryPolicy: noeviction

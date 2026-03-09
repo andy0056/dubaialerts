@@ -10,7 +10,8 @@ This is the lowest-cost deployment path for the current codebase:
 
 ## Assumptions
 
-- OS: Ubuntu 24.04 on the Oracle VM
+- OS: Oracle Linux 9 on the Oracle VM
+- Default SSH user: `opc`
 - Repo path on the VM: `/opt/situation-console/app`
 - Backend env file: `/etc/situation-console/api.env`
 - Public API domain: `https://api.example.com`
@@ -18,16 +19,54 @@ This is the lowest-cost deployment path for the current codebase:
 
 Adjust those values if you use different paths or domains.
 
-## 1. VM Packages
+## 0. Fix Networking First
+
+If the instance was created without a public IP, assign one first:
+
+1. Open the instance in Oracle Cloud.
+2. Open the primary VNIC.
+3. Open the private IP `10.x.x.x`.
+4. Assign an `Ephemeral public IPv4 address`.
+
+Then allow inbound traffic in the subnet security list:
+
+- TCP `22` from your own IP only
+- TCP `80` from `0.0.0.0/0`
+- TCP `443` from `0.0.0.0/0`
+
+You do not need to expose port `3001` publicly because Nginx will proxy to it locally.
+
+## 1. VM Packages And Node
 
 Install the base packages:
 
 ```bash
-sudo apt update
-sudo apt install -y git nginx redis-server
+sudo dnf update -y
+sudo dnf install -y git nginx redis curl
 ```
 
-Install Node 20 or newer. The simplest path is a system-wide install so `node` is available to `systemd` and `cron`.
+Install Node 20 or newer system-wide so `node` is available to `systemd` and `cron`:
+
+```bash
+curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -
+sudo dnf install -y nodejs
+```
+
+Check versions:
+
+```bash
+node -v
+npm -v
+```
+
+If `firewalld` is active on the VM, allow web traffic:
+
+```bash
+sudo firewall-cmd --permanent --add-service=http
+sudo firewall-cmd --permanent --add-service=https
+sudo firewall-cmd --permanent --add-service=ssh
+sudo firewall-cmd --reload
+```
 
 ## 2. Clone And Install
 
@@ -63,8 +102,8 @@ If you later add a Vercel custom domain, update both:
 ## 4. Start Local Redis
 
 ```bash
-sudo systemctl enable redis-server
-sudo systemctl start redis-server
+sudo systemctl enable redis --now
+sudo systemctl enable nginx --now
 ```
 
 The example env file already points the app at local Redis:
@@ -123,8 +162,8 @@ curl http://127.0.0.1:3001/api/console
 Copy the site config:
 
 ```bash
-sudo cp deploy/oracle/nginx/situation-console-api.conf /etc/nginx/sites-available/situation-console-api
-sudo ln -s /etc/nginx/sites-available/situation-console-api /etc/nginx/sites-enabled/situation-console-api
+sudo cp deploy/oracle/nginx/situation-console-api.conf /etc/nginx/conf.d/situation-console-api.conf
+sudo setsebool -P httpd_can_network_connect 1
 sudo nginx -t
 sudo systemctl reload nginx
 ```

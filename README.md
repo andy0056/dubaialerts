@@ -11,6 +11,8 @@ The current architecture is split:
 
 That means Vercel is a good fit for the frontend only. The API, Redis, and ingestor should stay on your backend infrastructure.
 
+If you want the simplest hosted setup instead of managing a VM yourself, use [render.yaml](/Users/anirudhthakur/dubai alerts and citizen readiness/render.yaml) on Render for the backend pieces and Vercel for the frontend. That path is easier than Oracle, but the cron job is not fully free.
+
 ## Vercel Deployment
 
 Deploy this repo to Vercel as a Vite project.
@@ -38,6 +40,22 @@ Your deployed backend must expose:
 - `GET /api/status`
 
 The frontend does not require the legacy `/api/news`, `/api/situation`, or localhost fallback paths in production.
+
+## Simpler Backend Option
+
+If Oracle feels too heavy, use Render for:
+
+- the API web service
+- the Redis-compatible Key Value instance
+- the scheduled ingestor
+
+This repo includes [render.yaml](/Users/anirudhthakur/dubai alerts and citizen readiness/render.yaml) for that setup.
+
+Important:
+
+- Render offers free web services and free Key Value instances, but their free docs say they are not for production use.
+- Render cron jobs have a minimum charge of `$1` per month.
+- After the backend is live, point Vercel at it with `VITE_API_BASE_URL=https://your-render-api-domain/api`.
 
 ## Local Development
 

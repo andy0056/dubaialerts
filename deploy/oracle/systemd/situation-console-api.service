@@ -1,7 +1,7 @@
 [Unit]
 Description=Situation Console API
-After=network.target redis-server.service
-Wants=redis-server.service
+After=network.target redis.service
+Wants=redis.service
 
 [Service]
 Type=simple
@@ -10,8 +10,8 @@ EnvironmentFile=/etc/situation-console/api.env
 ExecStart=/usr/bin/env node server/index.js
 Restart=always
 RestartSec=5
-User=ubuntu
-Group=ubuntu
+User=opc
+Group=opc
 
 [Install]
 WantedBy=multi-user.target
