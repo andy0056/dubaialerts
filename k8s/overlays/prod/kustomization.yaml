@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: situation-console
+
+resources:
+  - ../../base
+  - networkpolicy-web.yaml
+  - networkpolicy-api.yaml
+  - networkpolicy-ingestor.yaml
+  - web-pdb.yaml
+  - api-pdb.yaml
+
+patches:
+  - path: configmap-patch.yaml
+  - path: ingress-patch.yaml
+  - path: web-deployment-patch.yaml
+  - path: api-deployment-patch.yaml
+
+images:
+  - name: situation-console-web
+    newName: ghcr.io/your-org/situation-console-web
+    newTag: replace-me
+  - name: situation-console-api
+    newName: ghcr.io/your-org/situation-console-api
+    newTag: replace-me

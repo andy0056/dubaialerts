@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: situation-console
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - web-deployment.yaml
+  - web-service.yaml
+  - api-deployment.yaml
+  - api-service.yaml
+  - ingestor-cronjob.yaml
+  - ingress.yaml
+
+commonLabels:
+  app.kubernetes.io/name: situation-console
+  app.kubernetes.io/part-of: situation-console

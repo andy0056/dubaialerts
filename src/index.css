@@ -1,0 +1,89 @@
+:root {
+    --bg: #050608;
+    --bg-base: #050608;
+    --panel-bg: rgba(20, 20, 25, 0.68);
+    --glass-bg: rgba(13, 17, 24, 0.58);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #f8fafc;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --accent: #00d2ff;
+    --accent-glow: rgba(0, 210, 255, 0.45);
+    --danger: #ff4d4d;
+    --warning: #ffb020;
+    --success: #00e676;
+    --mobile-tabbar-height: 72px;
+
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    font-weight: 400;
+    color: var(--text);
+    color-scheme: dark;
+}
+
+.ar-font {
+    font-family: 'Tajawal', 'Almarai', 'Dubai', 'Segoe UI', Arial, sans-serif;
+}
+
+[dir="rtl"] {
+    text-align: right;
+}
+
+[dir="rtl"] .logo-icon {
+    margin-right: 0;
+    margin-left: 12px;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body,
+#root {
+    width: 100%;
+    min-height: 100%;
+}
+
+body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    line-height: 1.5;
+    overflow-x: hidden;
+}
+
+#root {
+    position: relative;
+}
+
+.glass-panel {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    box-shadow: var(--glass-shadow);
+    pointer-events: auto;
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--glass-border);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+}

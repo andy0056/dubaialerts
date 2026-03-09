@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: situation-console-config
+data:
+  ALLOWED_ORIGINS: "https://console.company-domain.example"
+  SNAPSHOT_STORE_MODE: "redis"

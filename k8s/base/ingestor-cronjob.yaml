@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: console-ingestor
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: console-ingestor
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: ingestor
+              image: situation-console-api:latest
+              imagePullPolicy: IfNotPresent
+              command:
+                - node
+                - server/ingestor.js
+              env:
+                - name: NODE_ENV
+                  value: production
+              envFrom:
+                - configMapRef:
+                    name: situation-console-config
+                - secretRef:
+                    name: situation-console-secrets
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 256Mi
+                limits:
+                  cpu: 750m
+                  memory: 768Mi

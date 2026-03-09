@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: situation-console-config
+data:
+  PORT: "3001"
+  RATE_LIMIT_WINDOW_MS: "60000"
+  RATE_LIMIT_MAX: "180"
+  SNAPSHOT_KEY: "console:snapshot:v1"
+  META_KEY: "console:meta:v1"
+  SNAPSHOT_STORE_MODE: "auto"

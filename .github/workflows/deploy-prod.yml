@@ -1,0 +1,145 @@
+name: deploy-prod
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build frontend bundle
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_ENABLE_LEGACY_API_FALLBACK: "false"
+
+      - name: Validate production placeholders are replaced
+        run: |
+          if grep -R -nE "company-domain\.example|203\.0\.113\.0/24|198\.51\.100\.0/24|company-dns01-prod" k8s/overlays/prod; then
+            echo "Replace the production placeholder host, CIDRs, and cluster issuer before deploying."
+            exit 1
+          fi
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Define image tags
+        run: |
+          echo "WEB_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/situation-console-web" >> "$GITHUB_ENV"
+          echo "API_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/situation-console-api" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Build and push web image
+        run: |
+          docker build \
+            --file Dockerfile.web \
+            --build-arg VITE_API_BASE_URL=/api \
+            --build-arg VITE_ENABLE_LEGACY_API_FALLBACK=false \
+            --tag "${WEB_IMAGE}:${IMAGE_TAG}" \
+            .
+          docker push "${WEB_IMAGE}:${IMAGE_TAG}"
+
+      - name: Build and push api image
+        run: |
+          docker build \
+            --file Dockerfile.api \
+            --tag "${API_IMAGE}:${IMAGE_TAG}" \
+            .
+          docker push "${API_IMAGE}:${IMAGE_TAG}"
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: latest
+
+      - name: Set up kustomize
+        uses: imranismail/setup-kustomize@v2
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p "${HOME}/.kube"
+          echo "${KUBE_CONFIG_B64}" | base64 --decode > "${HOME}/.kube/config"
+          chmod 600 "${HOME}/.kube/config"
+        env:
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
+
+      - name: Prepare rendered prod overlay
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          cp -R k8s "${TMP_DIR}/k8s"
+          cd "${TMP_DIR}/k8s/overlays/prod"
+          kustomize edit set image "situation-console-web=${WEB_IMAGE}:${IMAGE_TAG}"
+          kustomize edit set image "situation-console-api=${API_IMAGE}:${IMAGE_TAG}"
+          kubectl apply -f ../../base/namespace.yaml
+          kubectl apply -k .
+
+      - name: Wait for deployments
+        run: |
+          kubectl rollout status deployment/console-web -n situation-console --timeout=180s
+          kubectl rollout status deployment/console-api -n situation-console --timeout=180s
+
+      - name: Verify CronJob exists
+        run: kubectl get cronjob console-ingestor -n situation-console
+
+      - name: Run ingestor smoke job
+        run: |
+          JOB_NAME="console-ingestor-smoke-${GITHUB_SHA::7}"
+          kubectl delete job "${JOB_NAME}" -n situation-console --ignore-not-found
+          kubectl create job --from=cronjob/console-ingestor "${JOB_NAME}" -n situation-console
+          kubectl wait --for=condition=complete "job/${JOB_NAME}" -n situation-console --timeout=300s
+          kubectl logs "job/${JOB_NAME}" -n situation-console
+
+      - name: Smoke test API endpoints
+        run: |
+          kubectl port-forward svc/console-api -n situation-console 3001:3001 >/tmp/console-api-port-forward.log 2>&1 &
+          PF_PID=$!
+          trap 'kill $PF_PID' EXIT
+
+          for _ in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:3001/healthz >/tmp/healthz.json; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl -fsS http://127.0.0.1:3001/healthz >/tmp/healthz.json
+          curl -fsS http://127.0.0.1:3001/readyz >/tmp/readyz.json
+          curl -fsS http://127.0.0.1:3001/api/status >/tmp/status.json
+          curl -fsS http://127.0.0.1:3001/api/console >/tmp/console.json
+
+          grep '"ok":true' /tmp/healthz.json
+          grep '"ready":true' /tmp/readyz.json
+          grep '"generatedAt"' /tmp/status.json
+          grep '"news"' /tmp/console.json
